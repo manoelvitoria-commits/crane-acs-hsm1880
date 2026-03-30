@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Anti-Collision System — HSM 1880mm — Crane Layout (Calibrated)</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Segoe UI',Arial,sans-serif;background:#0d1117;color:#e6edf3;overflow:hidden;height:100vh}
+.header{display:flex;justify-content:space-between;align-items:center;padding:10px 24px;background:#161b22;border-bottom:1px solid #30363d}
+.header h1{font-size:16px;font-weight:600;color:#58a6ff}
+.header span{font-size:11px;color:#8b949e}
+.toolbar{display:flex;gap:5px;padding:6px 24px;background:#161b22;border-bottom:1px solid #21262d;flex-wrap:wrap;align-items:center}
+.toolbar label{font-size:11px;color:#8b949e;margin-right:4px}
+.btn{padding:3px 10px;border:1px solid #30363d;border-radius:6px;cursor:pointer;font-size:11px;background:#21262d;color:#c9d1d9;transition:all .15s;user-select:none}
+.btn.on{background:#1f6feb;color:#fff;border-color:#1f6feb}
+.btn:hover{border-color:#58a6ff}
+.main{position:relative;height:calc(100vh - 78px)}
+canvas{display:block;width:100%;height:100%}
+.tooltip{position:absolute;pointer-events:none;background:#1c2128;border:1px solid #30363d;border-radius:10px;padding:12px 16px;font-size:11px;color:#e6edf3;opacity:0;transition:opacity .12s;max-width:300px;z-index:10}
+.tooltip.vis{opacity:1}
+.tooltip .tt{font-size:14px;font-weight:600;margin-bottom:6px;color:#58a6ff}
+.tooltip .tr{display:flex;justify-content:space-between;gap:16px;padding:2px 0}
+.tooltip .tl{color:#8b949e}
+.tooltip .tag{display:inline-block;padding:1px 6px;border-radius:4px;font-size:10px;font-weight:600}
+.tooltip .t-r{background:#3d1418;color:#f85149}
+.tooltip .t-y{background:#3d2e00;color:#d29922}
+.tooltip .t-g{background:#0d2818;color:#3fb950}
+.legend{position:absolute;bottom:10px;left:10px;display:flex;flex-wrap:wrap;gap:10px;font-size:10px;color:#8b949e;background:rgba(22,27,34,0.92);padding:8px 12px;border-radius:6px;border:1px solid #21262d}
+.legend .li{display:flex;align-items:center;gap:4px}
+.legend .lc{width:12px;height:12px;border-radius:2px;flex-shrink:0}
+.info-panel{position:absolute;top:10px;right:10px;background:rgba(22,27,34,0.94);border:1px solid #30363d;border-radius:8px;padding:12px 16px;font-size:11px;width:200px}
+.info-panel h3{font-size:13px;font-weight:600;color:#58a6ff;margin-bottom:8px}
+.info-panel .row{display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px solid #21262d}
+.info-panel .row:last-child{border:none}
+.info-panel .lbl{color:#8b949e;font-size:10px}
+.info-panel .val{font-weight:600;color:#e6edf3;font-size:11px}
+.src{position:absolute;bottom:10px;right:10px;font-size:9px;color:#484f58;background:rgba(22,27,34,0.9);padding:4px 10px;border-radius:4px;border:1px solid #21262d}
+</style>
+</head>
+<body>
+<div class="header">
+<h1>Anti-collision system (ACS) — Tower crane coverage — Calibrated layout</h1>
+<span>HSM 1880mm — Tangshan, China — MCC20 Group — TS-ACS-HSM-001</span>
+</div>
+<div class="toolbar">
+<label>Layers:</label>
+<div class="btn on" id="bCirc" onclick="tog('circ')">Working radii</div>
+<div class="btn on" id="bOver" onclick="tog('over')">Overlap zones</div>
+<div class="btn on" id="bDim" onclick="tog('dim')">Dimensions</div>
+<div class="btn on" id="bRisk" onclick="tog('risk')">Risk alerts</div>
+<div class="btn on" id="bLanc" onclick="tog('lanc')">Jib lines</div>
+<div class="btn" id="bGrid" onclick="tog('grid')">Grid</div>
+<div class="btn on" id="bBldg" onclick="tog('bldg')">Buildings</div>
+<div class="btn" id="bConn" onclick="tog('conn')">Pair connections</div>
+<div class="btn on" id="bNames" onclick="tog('names')">Labels</div>
+</div>
+<div class="main">
+<canvas id="cv"></canvas>
+<div class="tooltip" id="tip"></div>
+<div class="info-panel">
+<h3>Project summary</h3>
+<div class="row"><span class="lbl">Tower cranes</span><span class="val">10</span></div>
+<div class="row"><span class="lbl">Monitored pairs</span><span class="val">45</span></div>
+<div class="row"><span class="lbl">Critical pair</span><span class="val" style="color:#f85149">7# &harr; 8#</span></div>
+<div class="row"><span class="lbl">Smallest &Delta;h</span><span class="val" style="color:#f85149">2.8 m</span></div>
+<div class="row"><span class="lbl">Longest jib</span><span class="val">70 m</span></div>
+<div class="row"><span class="lbl">Active overlaps</span><span class="val" id="overlapCount">--</span></div>
+</div>
+<div class="legend">
+<div class="li"><div class="lc" style="background:rgba(50,130,220,0.4);border:1px solid rgba(50,130,220,0.8)"></div>WA7025 (70m,12t)</div>
+<div class="li"><div class="lc" style="background:rgba(40,180,120,0.4);border:1px solid rgba(40,180,120,0.8)"></div>WA6010 (55-60m,6t)</div>
+<div class="li"><div class="lc" style="background:rgba(220,140,40,0.4);border:1px solid rgba(220,140,40,0.8)"></div>W6515 (65m,10t)</div>
+<div class="li"><div class="lc" style="background:rgba(200,70,150,0.4);border:1px solid rgba(200,70,150,0.8)"></div>W6017 (60m,8t)</div>
+<div class="li"><div class="lc" style="background:rgba(248,81,73,0.2);border:1px solid rgba(248,81,73,0.5)"></div>Overlap</div>
+</div>
+<div class="src">Source: Cranes_Position_02.png (calibrated)</div>
+</div>
+
+<script>
+const cv=document.getElementById('cv');
+const ctx=cv.getContext('2d');
+const tip=document.getElementById('tip');
+
+function resize(){
+  const m=document.querySelector('.main');
+  cv.width=m.offsetWidth*2;cv.height=m.offsetHeight*2;
+  ctx.scale(2,2);
+  draw();
+}
+window.addEventListener('resize',resize);
+
+const layers={circ:true,over:true,dim:true,risk:true,lanc:true,grid:false,bldg:true,conn:false,names:true};
+function tog(k){layers[k]=!layers[k];document.getElementById('b'+k.charAt(0).toUpperCase()+k.slice(1)).classList.toggle('on');draw();}
+
+const PAD=0.13;
+const cranes=[
+  {id:'1#',m:'WA7025-12E',arm:70,cap:12,h:45,fh:60,fam:0,found:'7x7x1.6',rx:0.04,ry:0.40},
+  {id:'2#',m:'WA6010-6A',arm:60,cap:6,h:40,fh:40,fam:1,found:'5.3x5.3x1.0',rx:0.22,ry:0.30},
+  {id:'3#',m:'WA7025-12E',arm:70,cap:12,h:48,fh:60,fam:0,found:'7x7x1.6',rx:0.38,ry:0.24},
+  {id:'4#',m:'WA7025-12E/W6515-10E',arm:70,cap:12,h:45,fh:60,fam:0,found:'7x7x1.6',rx:0.66,ry:0.10},
+  {id:'5#',m:'W6515-10B',arm:65,cap:10,h:37.6,fh:46,fam:2,found:'5.5x5.5x1.35',rx:0.10,ry:0.70},
+  {id:'6#',m:'W6017-8B',arm:60,cap:8,h:45.4,fh:51,fam:3,found:'6x6x1.35',rx:0.26,ry:0.76},
+  {id:'7#',m:'WA6010-6A',arm:55,cap:6,h:37.2,fh:40,fam:1,found:'5.3x5.3x1.0',rx:0.42,ry:0.76},
+  {id:'8#',m:'WA6010-6A',arm:60,cap:6,h:40,fh:40,fam:1,found:'5.3x5.3x1.0',rx:0.56,ry:0.68},
+  {id:'9#',m:'WA7025-12E/W6515-10E',arm:70,cap:12,h:48,fh:60,fam:0,found:'7x7x1.6',rx:0.73,ry:0.56},
+  {id:'10#',m:'WA6010-6A',arm:60,cap:6,h:37.2,fh:40,fam:1,found:'5.3x5.3x1.0',rx:0.88,ry:0.32},
+];
+
+const famColors=[
+  {f:'rgba(50,130,220,0.12)',s:'rgba(50,130,220,0.40)',t:'#3282DC',dot:'#58a6ff'},
+  {f:'rgba(40,180,120,0.12)',s:'rgba(40,180,120,0.40)',t:'#28B478',dot:'#3fb950'},
+  {f:'rgba(220,140,40,0.12)',s:'rgba(220,140,40,0.40)',t:'#DC8C28',dot:'#d29922'},
+  {f:'rgba(200,70,150,0.12)',s:'rgba(200,70,150,0.40)',t:'#C84696',dot:'#db61a2'},
+];
+
+const buildings=[
+  {x:0.00,y:0.02,w:0.14,h:0.20,n:'Coil Bay',c:'rgba(100,200,100,0.05)',bc:'rgba(100,200,100,0.10)'},
+  {x:0.17,y:0.18,w:0.22,h:0.12,n:'FM Main Motor Bay',c:'rgba(100,180,220,0.05)',bc:'rgba(100,180,220,0.10)'},
+  {x:0.09,y:0.32,w:0.10,h:0.18,n:'Mill Bay',c:'rgba(100,180,220,0.05)',bc:'rgba(100,180,220,0.10)'},
+  {x:0.19,y:0.34,w:0.46,h:0.16,n:'1880mm HSM Main Workshop',c:'rgba(255,255,100,0.04)',bc:'rgba(255,255,100,0.09)'},
+  {x:0.06,y:0.58,w:0.16,h:0.18,n:'Rail Shop',c:'rgba(255,200,100,0.04)',bc:'rgba(255,200,100,0.09)'},
+  {x:0.46,y:0.10,w:0.24,h:0.18,n:'Reserved Land',c:'rgba(100,220,220,0.03)',bc:'rgba(100,220,220,0.07)'},
+  {x:0.64,y:0.24,w:0.18,h:0.30,n:'Furnace Bay',c:'rgba(255,100,100,0.04)',bc:'rgba(255,100,100,0.07)'},
+  {x:0.76,y:0.34,w:0.07,h:0.28,n:'Slab Bay 1',c:'rgba(200,150,255,0.04)',bc:'rgba(200,150,255,0.08)'},
+  {x:0.83,y:0.34,w:0.07,h:0.28,n:'Slab Bay 2',c:'rgba(200,150,255,0.04)',bc:'rgba(200,150,255,0.08)'},
+  {x:0.90,y:0.34,w:0.07,h:0.28,n:'Slab Bay 3',c:'rgba(200,150,255,0.03)',bc:'rgba(200,150,255,0.06)'},
+  {x:0.88,y:0.00,w:0.12,h:0.28,n:'TBD',c:'rgba(255,100,200,0.02)',bc:'rgba(255,100,200,0.05)'},
+];
+
+let hover=-1;
+let W,H,sc,OX,OY,CW,CH;
+
+function computeLayout(){
+  const m=document.querySelector('.main');
+  W=m.offsetWidth;H=m.offsetHeight;
+  OX=W*PAD;OY=H*PAD;
+  CW=W*(1-2*PAD);CH=H*(1-2*PAD);
+  const maxArm=70;
+  const maxRadFrac=maxArm/(CW/2);
+  sc=CW/(maxArm*2/maxRadFrac+500);
+  sc=Math.min(W,H)/320;
+}
+
+function getPos(i){
+  return{x:OX+cranes[i].rx*CW, y:OY+cranes[i].ry*CH};
+}
+function armPx(i){return cranes[i].arm*sc;}
+
+function draw(){
+  computeLayout();
+  ctx.clearRect(0,0,W,H);
+
+  if(layers.grid){
+    ctx.strokeStyle='rgba(255,255,255,0.04)';ctx.lineWidth=0.5;
+    for(let x=0;x<W;x+=40){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();}
+    for(let y=0;y<H;y+=40){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();}
+    ctx.fillStyle='rgba(255,255,255,0.07)';ctx.font='8px sans-serif';
+    for(let x=80;x<W;x+=80){ctx.fillText(Math.round(x/sc)+'m',x,12);}
+    for(let y=80;y<H;y+=80){ctx.fillText(Math.round(y/sc)+'m',3,y);}
+  }
+
+  if(layers.bldg){
+    buildings.forEach(b=>{
+      const bx=OX+b.x*CW,by=OY+b.y*CH,bw=b.w*CW,bh=b.h*CH;
+      ctx.fillStyle=b.c;ctx.strokeStyle=b.bc;ctx.lineWidth=0.6;
+      ctx.fillRect(bx,by,bw,bh);ctx.strokeRect(bx,by,bw,bh);
+      if(b.n){
+        ctx.fillStyle=b.bc.replace(/[\d.]+\)$/,'0.55)');
+        ctx.font='500 10px sans-serif';ctx.textAlign='center';
+        ctx.fillText(b.n,bx+bw/2,by+bh/2+3);
+      }
+    });
+  }
+
+  let overlapCount=0;
+  if(layers.over){
+    const ovc=document.createElement('canvas');ovc.width=W*2;ovc.height=H*2;
+    const oc=ovc.getContext('2d');oc.scale(2,2);
+    for(let i=0;i<10;i++){
+      for(let j=i+1;j<10;j++){
+        const pi=getPos(i),pj=getPos(j);
+        const dist=Math.sqrt((pi.x-pj.x)**2+(pi.y-pj.y)**2);
+        const rSum=armPx(i)+armPx(j);
+        if(dist<rSum){
+          overlapCount++;
+          oc.save();oc.beginPath();oc.arc(pi.x,pi.y,armPx(i),0,Math.PI*2);oc.clip();
+          oc.beginPath();oc.arc(pj.x,pj.y,armPx(j),0,Math.PI*2);
+          const dh=Math.abs(cranes[i].h-cranes[j].h);
+          oc.fillStyle=dh<3?'rgba(248,81,73,0.18)':dh<5?'rgba(210,153,34,0.12)':'rgba(248,81,73,0.06)';
+          oc.fill();oc.restore();
+        }
+      }
+    }
+    ctx.drawImage(ovc,0,0,W,H);
+  }
+  document.getElementById('overlapCount').textContent=overlapCount+' / 45';
+
+  if(layers.circ){
+    cranes.forEach((c,i)=>{
+      const p=getPos(i),r=armPx(i),fc=famColors[c.fam];
+      ctx.beginPath();ctx.arc(p.x,p.y,r,0,Math.PI*2);
+      ctx.fillStyle=i===hover?fc.f.replace(/[\d.]+\)$/,'0.22)'):fc.f;ctx.fill();
+      ctx.strokeStyle=i===hover?fc.s.replace(/[\d.]+\)$/,'0.65)'):fc.s;
+      ctx.lineWidth=i===hover?2:0.8;ctx.setLineDash([5,3]);ctx.stroke();ctx.setLineDash([]);
+    });
+  }
+
+  if(layers.conn){
+    for(let i=0;i<10;i++){
+      for(let j=i+1;j<10;j++){
+        const pi=getPos(i),pj=getPos(j);
+        const dist=Math.sqrt((pi.x-pj.x)**2+(pi.y-pj.y)**2);
+        if(dist<armPx(i)+armPx(j)){
+          const dh=Math.abs(cranes[i].h-cranes[j].h);
+          ctx.strokeStyle=dh<3?'rgba(248,81,73,0.5)':dh<5?'rgba(210,153,34,0.3)':'rgba(100,150,200,0.12)';
+          ctx.lineWidth=dh<3?1.5:0.5;ctx.setLineDash([3,3]);
+          ctx.beginPath();ctx.moveTo(pi.x,pi.y);ctx.lineTo(pj.x,pj.y);ctx.stroke();ctx.setLineDash([]);
+        }
+      }
+    }
+  }
+
+  if(layers.dim){
+    cranes.forEach((c,i)=>{
+      if(i===hover||[0,3,6,9].includes(i)){
+        const p=getPos(i),r=armPx(i);
+        const ang=-0.25+i*0.12;
+        const ex=p.x+Math.cos(ang)*r,ey=p.y+Math.sin(ang)*r;
+        ctx.strokeStyle='rgba(255,255,255,0.16)';ctx.lineWidth=0.5;ctx.setLineDash([2,2]);
+        ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(ex,ey);ctx.stroke();ctx.setLineDash([]);
+        ctx.fillStyle='rgba(255,255,255,0.5)';ctx.font='500 9px sans-serif';ctx.textAlign='center';
+        ctx.fillText(c.arm+'m',p.x+Math.cos(ang)*r*0.5+Math.sin(ang)*10,p.y+Math.sin(ang)*r*0.5-Math.cos(ang)*10);
+      }
+    });
+  }
+
+  if(layers.lanc){
+    cranes.forEach((c,i)=>{
+      const p=getPos(i),r=armPx(i);
+      const ba=-0.7+i*0.2;
+      ctx.strokeStyle='rgba(255,255,255,0.12)';ctx.lineWidth=1.2;
+      ctx.beginPath();ctx.moveTo(p.x,p.y);
+      ctx.lineTo(p.x+Math.cos(ba)*r*0.85,p.y+Math.sin(ba)*r*0.85);ctx.stroke();
+      ctx.strokeStyle='rgba(255,255,255,0.05)';ctx.lineWidth=0.6;
+      ctx.beginPath();ctx.moveTo(p.x,p.y);
+      ctx.lineTo(p.x+Math.cos(ba+Math.PI)*r*0.25,p.y+Math.sin(ba+Math.PI)*r*0.25);ctx.stroke();
+    });
+  }
+
+  cranes.forEach((c,i)=>{
+    const p=getPos(i),fc=famColors[c.fam];
+    const sz=i===hover?9:6;
+    ctx.fillStyle=fc.dot;
+    ctx.beginPath();ctx.arc(p.x,p.y,sz,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle='#e6edf3';ctx.lineWidth=1.5;
+    ctx.beginPath();ctx.arc(p.x,p.y,sz,0,Math.PI*2);ctx.stroke();
+    if(layers.names){
+      ctx.fillStyle='#fff';ctx.font='600 12px sans-serif';ctx.textAlign='center';
+      ctx.fillText(c.id,p.x,p.y-sz-6);
+      ctx.font='400 9px sans-serif';ctx.fillStyle='rgba(255,255,255,0.5)';
+      ctx.fillText(c.arm+'m / '+c.h+'m / '+c.cap+'t',p.x,p.y-sz-18);
+    }
+  });
+
+  if(layers.risk){
+    [{a:6,b:7,lvl:'CRITICAL',col:'rgba(248,81,73,0.92)'},{a:2,b:3,lvl:'WARNING',col:'rgba(210,153,34,0.88)'}].forEach(r=>{
+      const pa=getPos(r.a),pb=getPos(r.b);
+      const mx=(pa.x+pb.x)/2,my=(pa.y+pb.y)/2;
+      const dh=Math.abs(cranes[r.a].h-cranes[r.b].h);
+      ctx.strokeStyle=r.col;ctx.lineWidth=r.lvl==='CRITICAL'?2:1.2;
+      ctx.setLineDash([4,3]);ctx.beginPath();ctx.moveTo(pa.x,pa.y);ctx.lineTo(pb.x,pb.y);ctx.stroke();ctx.setLineDash([]);
+      ctx.fillStyle=r.col;
+      const label='\u26A0 '+cranes[r.a].id+'\u2194'+cranes[r.b].id+' \u0394h='+dh.toFixed(1)+'m ('+r.lvl+')';
+      const tw=ctx.measureText(label).width+16;
+      const bx=mx-tw/2,by=my-28;
+      ctx.beginPath();
+      ctx.moveTo(bx+4,by);ctx.lineTo(bx+tw-4,by);ctx.quadraticCurveTo(bx+tw,by,bx+tw,by+4);
+      ctx.lineTo(bx+tw,by+18);ctx.quadraticCurveTo(bx+tw,by+22,bx+tw-4,by+22);
+      ctx.lineTo(mx+4,by+22);ctx.lineTo(mx,by+27);ctx.lineTo(mx-4,by+22);
+      ctx.lineTo(bx+4,by+22);ctx.quadraticCurveTo(bx,by+22,bx,by+18);
+      ctx.lineTo(bx,by+4);ctx.quadraticCurveTo(bx,by,bx+4,by);ctx.fill();
+      ctx.fillStyle='#fff';ctx.font='600 10px sans-serif';ctx.textAlign='center';
+      ctx.fillText(label,mx,by+15);
+    });
+  }
+
+  const sLen=100*sc;
+  ctx.strokeStyle='rgba(255,255,255,0.25)';ctx.lineWidth=1.5;
+  ctx.beginPath();ctx.moveTo(16,H-30);ctx.lineTo(16+sLen,H-30);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(16,H-35);ctx.lineTo(16,H-25);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(16+sLen,H-35);ctx.lineTo(16+sLen,H-25);ctx.stroke();
+  ctx.fillStyle='rgba(255,255,255,0.3)';ctx.font='500 10px sans-serif';ctx.textAlign='center';
+  ctx.fillText('100 m',16+sLen/2,H-37);
+}
+
+cv.addEventListener('mousemove',e=>{
+  const rect=cv.getBoundingClientRect();
+  const mx=e.clientX-rect.left,my=e.clientY-rect.top;
+  let found=-1,minD=Infinity;
+  cranes.forEach((c,i)=>{
+    const p=getPos(i);
+    const d=Math.sqrt((mx-p.x)**2+(my-p.y)**2);
+    if(d<armPx(i)&&d<minD){found=i;minD=d;}
+  });
+  if(found!==hover){hover=found;draw();}
+  if(found>=0){
+    const c=cranes[found];
+    const pairs=[];
+    cranes.forEach((o,j)=>{
+      if(j===found)return;
+      const pi=getPos(found),pj=getPos(j);
+      const dist=Math.sqrt((pi.x-pj.x)**2+(pi.y-pj.y)**2);
+      const distM=Math.round(dist/sc);
+      if(dist<armPx(found)+armPx(j)){
+        const dh=Math.abs(c.h-o.h);
+        let cls=dh<3?'t-r':dh<5?'t-y':'t-g',lbl=dh<3?'CRITICAL':dh<5?'WARNING':'OK';
+        pairs.push('<div class="tr"><span class="tl">'+c.id+' &harr; '+o.id+' (~'+distM+'m)</span><span>&Delta;h='+dh.toFixed(1)+'m <span class="tag '+cls+'">'+lbl+'</span></span></div>');
+      }
+    });
+    tip.innerHTML='<div class="tt">Crane '+c.id+'</div>'+
+      '<div class="tr"><span class="tl">Model</span><span>'+c.m+'</span></div>'+
+      '<div class="tr"><span class="tl">Jib</span><span>'+c.arm+' m</span></div>'+
+      '<div class="tr"><span class="tl">Capacity</span><span>'+c.cap+' t</span></div>'+
+      '<div class="tr"><span class="tl">Final height</span><span>'+c.h+' m</span></div>'+
+      '<div class="tr"><span class="tl">Free-standing</span><span>'+c.fh+' m</span></div>'+
+      '<div class="tr"><span class="tl">Foundation</span><span>'+c.found+' m</span></div>'+
+      (pairs.length?'<div style="border-top:1px solid #30363d;margin-top:6px;padding-top:6px;font-size:10px;font-weight:600;color:#8b949e">Overlaps ('+pairs.length+')</div>'+pairs.join(''):'<div style="margin-top:6px;font-size:10px;color:#3fb950">No overlaps</div>');
+    tip.classList.add('vis');
+    tip.style.left=Math.min(e.clientX-cv.closest('.main').getBoundingClientRect().left+14,W-310)+'px';
+    tip.style.top=Math.max(e.clientY-cv.closest('.main').getBoundingClientRect().top-16,8)+'px';
+  }else{tip.classList.remove('vis');}
+});
+cv.addEventListener('mouseleave',()=>{hover=-1;tip.classList.remove('vis');draw();});
+
+resize();
+</script>
+</body>
+</html>
